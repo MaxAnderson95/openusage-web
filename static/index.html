@@ -1,0 +1,496 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#0b0e14">
+<link rel="apple-touch-icon" href="/icon-180.png">
+<link rel="icon" type="image/png" href="/icon-180.png">
+<link rel="manifest" href="/manifest.json">
+<title>Usage</title>
+<style>
+  :root {
+    --bg: #0b0e14;
+    --card: #131822;
+    --border: #232b3a;
+    --text: #e6e9ef;
+    --muted: #8b94a3;
+    --faint: #5b6472;
+    --track: #1d2532;
+    --green: #3fb950;
+    --amber: #d29922;
+    --red: #f85149;
+  }
+  @media (prefers-color-scheme: light) {
+    :root {
+      --bg: #f2f4f8;
+      --card: #ffffff;
+      --border: #dfe3ea;
+      --text: #1c2330;
+      --muted: #66707f;
+      --faint: #9aa3b0;
+      --track: #e8ebf1;
+      --green: #1a7f37;
+      --amber: #9a6700;
+      --red: #cf222e;
+    }
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    font-size: 15px;
+    line-height: 1.45;
+    padding-left: env(safe-area-inset-left);
+    padding-right: env(safe-area-inset-right);
+    overscroll-behavior-y: none;
+  }
+  .mono, .value, .num { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-variant-numeric: tabular-nums; }
+
+  /* pull-to-refresh indicator */
+  #ptr {
+    height: 0; overflow: hidden; display: flex; align-items: center; justify-content: center;
+    transition: height .15s ease-out; color: var(--muted); font-size: 12px;
+  }
+  #ptr .spinner {
+    width: 18px; height: 18px; border-radius: 50%;
+    border: 2px solid var(--border); border-top-color: var(--muted);
+    animation: spin .8s linear infinite paused;
+  }
+  #ptr.ready .spinner { animation-play-state: running; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  header {
+    position: sticky; top: 0; z-index: 10;
+    display: flex; align-items: baseline; justify-content: space-between;
+    padding: calc(14px + env(safe-area-inset-top)) 18px 12px;
+    background: color-mix(in srgb, var(--bg) 82%, transparent);
+    -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
+    border-bottom: 1px solid var(--border);
+  }
+  h1 { font-size: 20px; font-weight: 700; letter-spacing: -0.02em; }
+  .head-right { display: flex; align-items: center; gap: 12px; }
+  #updated { font-size: 12px; color: var(--muted); }
+  #force-refresh {
+    width: 32px; height: 32px; border-radius: 9px;
+    border: 1px solid var(--border); background: var(--card); color: var(--muted);
+    display: flex; align-items: center; justify-content: center; cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+  }
+  #force-refresh:active { transform: scale(.93); }
+  #force-refresh.busy svg { animation: spin .8s linear infinite; }
+  #force-refresh svg { width: 16px; height: 16px; }
+
+  main {
+    max-width: 680px; margin: 0 auto;
+    padding: 16px 14px calc(28px + env(safe-area-inset-bottom));
+    display: flex; flex-direction: column;
+  }
+  #cards { display: flex; flex-direction: column; gap: 24px; }
+
+  .card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 16px 16px 12px;
+  }
+  .card-head { display: flex; align-items: center; gap: 9px; margin-bottom: 12px; }
+  .dot { width: 10px; height: 10px; border-radius: 50%; flex: none; }
+  .name { font-size: 17px; font-weight: 650; letter-spacing: -0.01em; }
+  .plan {
+    margin-left: auto; font-size: 11px; font-weight: 600; color: var(--muted);
+    border: 1px solid var(--border); border-radius: 999px; padding: 2px 9px;
+    white-space: nowrap;
+  }
+
+  .limit { margin: 12px 0; }
+  .limit-row { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 6px; }
+  .limit-label { font-size: 13px; color: var(--muted); }
+  .limit-value { font-size: 13px; }
+  .track { height: 6px; border-radius: 3px; background: var(--track); overflow: hidden; }
+  .fill { height: 100%; border-radius: 3px; transition: width .5s ease-out; }
+  .reset { margin-top: 5px; font-size: 11.5px; color: var(--faint); text-align: right; }
+
+  .kv { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 5px 0; }
+  .kv + .kv { border-top: 1px solid color-mix(in srgb, var(--border) 45%, transparent); }
+  .kv .k { font-size: 13px; color: var(--muted); flex: none; }
+  .kv .v { font-size: 13px; text-align: right; }
+  .kv.note { flex-direction: column; gap: 1px; }
+  .kv.note .v { text-align: left; color: var(--muted); font-size: 12.5px; font-family: inherit; }
+
+  .badge-pill {
+    display: inline-block; margin: 4px 0; padding: 3px 10px; border-radius: 999px;
+    font-size: 12px; font-weight: 600;
+    background: color-mix(in srgb, var(--amber) 16%, transparent); color: var(--amber);
+    border: 1px solid color-mix(in srgb, var(--amber) 35%, transparent);
+  }
+
+  .chart { margin-top: 14px; }
+  .chart-label { font-size: 13px; color: var(--muted); margin-bottom: 8px; }
+  .bars { display: flex; align-items: flex-end; gap: 2px; height: 56px; }
+  .bar { flex: 1; min-width: 0; border-radius: 2px 2px 0 0; }
+  .chart-x { display: flex; justify-content: space-between; margin-top: 6px; font-size: 10.5px; color: var(--faint); }
+
+  .card-foot { margin-top: 12px; padding-top: 9px; border-top: 1px solid color-mix(in srgb, var(--border) 45%, transparent); font-size: 11px; color: var(--faint); }
+
+  #banner {
+    display: none; margin: 0 14px 14px; padding: 10px 14px; border-radius: 12px;
+    background: color-mix(in srgb, var(--red) 12%, transparent);
+    border: 1px solid color-mix(in srgb, var(--red) 35%, transparent);
+    color: var(--red); font-size: 13px;
+  }
+  #banner.show { display: block; }
+  .empty { text-align: center; color: var(--muted); padding: 60px 20px; font-size: 14px; }
+
+  .modal {
+    position: fixed; inset: 0; z-index: 50; padding: 20px;
+    display: flex; align-items: center; justify-content: center;
+    background: rgba(3, 6, 11, .72);
+  }
+  .modal[hidden] { display: none; }
+  .modal-card {
+    width: min(100%, 390px); padding: 20px; border-radius: 16px;
+    background: var(--card); border: 1px solid var(--border);
+    box-shadow: 0 24px 80px rgba(0, 0, 0, .45);
+  }
+  .modal-card h2 { font-size: 18px; letter-spacing: -.01em; }
+  .modal-card p { margin-top: 8px; color: var(--muted); font-size: 14px; }
+  .modal-error { min-height: 18px; margin-top: 10px; color: var(--red); font-size: 12px; }
+  .modal-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 14px; }
+  .modal-actions button {
+    min-height: 40px; padding: 0 15px; border-radius: 10px;
+    border: 1px solid var(--border); font: inherit; font-weight: 600;
+  }
+  #force-cancel { background: transparent; color: var(--text); }
+  #force-confirm { background: var(--text); color: var(--bg); }
+  #force-confirm:disabled, #force-cancel:disabled { opacity: .55; }
+  body.modal-open { overflow: hidden; }
+</style>
+</head>
+<body>
+  <div id="ptr"><div class="spinner"></div></div>
+  <header>
+    <h1>Usage</h1>
+    <div class="head-right">
+      <span id="updated"></span>
+      <button id="force-refresh" aria-label="Force OpenUsage provider refresh">
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+          <path d="M13.5 8a5.5 5.5 0 1 1-1.61-3.89M13.5 1.5v3h-3"/>
+        </svg>
+      </button>
+    </div>
+  </header>
+  <main>
+    <div id="banner"></div>
+    <div id="cards"></div>
+  </main>
+
+  <div id="force-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="force-title" hidden>
+    <div class="modal-card">
+      <h2 id="force-title">Force data refresh?</h2>
+      <p>This asks OpenUsage to poll every enabled provider now. Provider rate limits may apply.</p>
+      <div id="force-error" class="modal-error" aria-live="polite"></div>
+      <div class="modal-actions">
+        <button id="force-cancel" type="button">Cancel</button>
+        <button id="force-confirm" type="button">Force refresh</button>
+      </div>
+    </div>
+  </div>
+
+<script>
+"use strict";
+
+const ACCENTS = {
+  claude:   "#d97757",
+  codex:    "#10a37f",
+  copilot:  "#8b5cf6",
+  opencode: "#4f9cf9",
+  cursor:   "#eab308"
+};
+const REFRESH_MS = 60_000;
+
+const cardsEl = document.getElementById("cards");
+const bannerEl = document.getElementById("banner");
+const updatedEl = document.getElementById("updated");
+const forceBtn = document.getElementById("force-refresh");
+const forceModal = document.getElementById("force-modal");
+const forceCancel = document.getElementById("force-cancel");
+const forceConfirm = document.getElementById("force-confirm");
+const forceError = document.getElementById("force-error");
+const state = { providers: null, lastFetch: 0 };
+/* Server build stamp from X-App-Version; a change means the server was
+   rebuilt/bounced and this long-lived page is stale — reload to pick up
+   the new HTML/CSS/JS. */
+let appVersion = null;
+
+function el(tag, cls, text) {
+  const n = document.createElement(tag);
+  if (cls) n.className = cls;
+  if (text != null) n.textContent = text;
+  return n;
+}
+
+function accentFor(id) {
+  if (ACCENTS[id]) return ACCENTS[id];
+  let h = 0;
+  for (const c of id) h = (h * 31 + c.charCodeAt(0)) % 360;
+  return `hsl(${h} 65% 60%)`;
+}
+
+function barColor(remainingPct) {
+  if (remainingPct <= 15) return "var(--red)";
+  if (remainingPct <= 40) return "var(--amber)";
+  return "var(--green)";
+}
+
+function fmtDollar(n) {
+  return "$" + (Number.isInteger(n) ? String(n) : n.toFixed(2));
+}
+
+function progressText(line) {
+  const kind = line.format && line.format.kind;
+  if (kind === "dollars") {
+    const left = Math.max(0, line.limit - line.used);
+    return `${fmtDollar(left)} / ${fmtDollar(line.limit)} left`;
+  }
+  return `${Math.round(remainingPct(line))}% left`;
+}
+
+/* fuel-gauge semantics: bar + number show what's left, not what's consumed */
+function remainingPct(line) {
+  if (!line.limit) return 0;
+  return Math.max(0, Math.min(100, (1 - line.used / line.limit) * 100));
+}
+
+function fmtReset(iso) {
+  const ms = new Date(iso) - Date.now();
+  if (ms <= 0) return "resetting…";
+  const mins = Math.round(ms / 60000);
+  if (mins < 60) return `resets in ${mins}m`;
+  const hours = Math.floor(mins / 60);
+  if (hours < 24) return `resets in ${hours}h ${mins % 60}m`;
+  const days = Math.floor(hours / 24);
+  if (days < 7) return `resets in ${days}d ${hours % 24}h`;
+  return "resets " + new Date(iso).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" });
+}
+
+function fmtAgo(iso) {
+  const s = Math.max(0, (Date.now() - new Date(iso)) / 1000);
+  if (s < 45) return "just now";
+  const m = Math.round(s / 60);
+  if (m < 60) return `${m}m ago`;
+  const h = Math.floor(m / 60);
+  if (h < 24) return `${h}h ${m % 60}m ago`;
+  return `${Math.floor(h / 24)}d ago`;
+}
+
+function renderProgress(line) {
+  const wrap = el("div", "limit");
+  const row = el("div", "limit-row");
+  row.append(el("span", "limit-label", line.label));
+  row.append(el("span", "limit-value mono", progressText(line)));
+  wrap.append(row);
+
+  const pct = remainingPct(line);
+  const track = el("div", "track");
+  const fill = el("div", "fill");
+  fill.style.width = "0%";
+  fill.style.background = barColor(pct);
+  track.append(fill);
+  wrap.append(track);
+  // animate in after insertion
+  requestAnimationFrame(() => requestAnimationFrame(() => { fill.style.width = pct + "%"; }));
+
+  if (line.resetsAt) {
+    const r = el("div", "reset");
+    r.dataset.resets = line.resetsAt;
+    r.textContent = fmtReset(line.resetsAt);
+    wrap.append(r);
+  }
+  return wrap;
+}
+
+function renderText(line) {
+  const row = el("div", line.label === "Note" ? "kv note" : "kv");
+  row.append(el("span", "k", line.label));
+  const v = el("span", "v mono", line.value || "");
+  if (line.subtitle) v.append(el("span", null, " · " + line.subtitle));
+  row.append(v);
+  return row;
+}
+
+function renderBadge(line) {
+  return el("span", "badge-pill", [line.label, line.value].filter(Boolean).join(" · "));
+}
+
+function renderChart(line, accent) {
+  const wrap = el("div", "chart");
+  wrap.append(el("div", "chart-label", line.label || "Usage"));
+
+  const pts = line.points || [];
+  const max = Math.max(0, ...pts.map(p => p.value || 0));
+  const bars = el("div", "bars");
+  for (const p of pts) {
+    const b = el("div", "bar");
+    const ratio = max > 0 ? (p.value || 0) / max : 0;
+    b.style.height = Math.max(3, ratio * 100) + "%";
+    b.style.background = accent;
+    b.style.opacity = ratio > 0 ? (0.35 + 0.65 * ratio).toFixed(2) : 0.18;
+    b.title = `${p.label}: ${p.valueLabel || p.value}`;
+    bars.append(b);
+  }
+  wrap.append(bars);
+
+  if (pts.length > 1) {
+    const x = el("div", "chart-x");
+    x.append(el("span", null, pts[0].label));
+    x.append(el("span", null, pts[Math.floor(pts.length / 2)].label));
+    x.append(el("span", null, pts[pts.length - 1].label));
+    wrap.append(x);
+  }
+  return wrap;
+}
+
+function renderCard(p) {
+  const accent = accentFor(p.providerId);
+  const card = el("section", "card");
+
+  const head = el("div", "card-head");
+  const dot = el("span", "dot");
+  dot.style.background = accent;
+  head.append(dot);
+  head.append(el("span", "name", p.displayName || p.providerId));
+  if (p.plan) head.append(el("span", "plan", p.plan));
+  card.append(head);
+
+  for (const line of p.lines || []) {
+    if (line.type === "progress") card.append(renderProgress(line));
+    else if (line.type === "text") card.append(renderText(line));
+    else if (line.type === "badge") card.append(renderBadge(line));
+    else if (line.type === "barChart") card.append(renderChart(line, accent));
+  }
+
+  if (p.fetchedAt) {
+    const foot = el("div", "card-foot");
+    foot.dataset.fetched = p.fetchedAt;
+    foot.textContent = "Updated " + fmtAgo(p.fetchedAt);
+    card.append(foot);
+  }
+  return card;
+}
+
+function renderAll() {
+  cardsEl.textContent = "";
+  const providers = state.providers || [];
+  if (!providers.length) {
+    cardsEl.append(el("div", "empty", "No provider data. Is OpenUsage running?"));
+    return;
+  }
+  for (const p of providers) cardsEl.append(renderCard(p));
+  tick();
+}
+
+function tick() {
+  document.querySelectorAll("[data-resets]").forEach(n => { n.textContent = fmtReset(n.dataset.resets); });
+  document.querySelectorAll("[data-fetched]").forEach(n => { n.textContent = "Updated " + fmtAgo(n.dataset.fetched); });
+  if (state.providers && state.providers.length) {
+    const newest = state.providers.map(p => p.fetchedAt).filter(Boolean).sort().pop();
+    updatedEl.textContent = newest ? fmtAgo(newest) : "";
+  }
+}
+
+async function fetchUsage() {
+  try {
+    const res = await fetch("/api/usage", { cache: "no-store" });
+    const body = await res.json().catch(() => null);
+    if (!res.ok) throw new Error((body && body.error) || `HTTP ${res.status}`);
+    const v = res.headers.get("X-App-Version");
+    if (v && appVersion && v !== appVersion) { location.reload(); return; }
+    if (v) appVersion = v;
+    state.providers = Array.isArray(body) ? body : [];
+    state.lastFetch = Date.now();
+    bannerEl.classList.remove("show");
+    renderAll();
+  } catch (e) {
+    bannerEl.textContent = e.message || "Couldn’t reach OpenUsage.";
+    bannerEl.classList.add("show");
+    if (!state.providers) renderAll();
+  }
+}
+
+function closeForceModal() {
+  if (forceConfirm.disabled) return;
+  forceModal.hidden = true;
+  document.body.classList.remove("modal-open");
+}
+
+forceBtn.addEventListener("click", () => {
+  forceError.textContent = "";
+  forceModal.hidden = false;
+  document.body.classList.add("modal-open");
+  forceConfirm.focus();
+});
+forceCancel.addEventListener("click", closeForceModal);
+forceModal.addEventListener("click", e => { if (e.target === forceModal) closeForceModal(); });
+document.addEventListener("keydown", e => { if (e.key === "Escape" && !forceModal.hidden) closeForceModal(); });
+forceConfirm.addEventListener("click", async () => {
+  forceConfirm.disabled = true;
+  forceCancel.disabled = true;
+  forceConfirm.textContent = "Refreshing…";
+  forceBtn.classList.add("busy");
+  forceError.textContent = "";
+  try {
+    const res = await fetch("/api/refresh", {
+      method: "POST",
+      cache: "no-store",
+      headers: { "X-OpenUsage-Web": "force-refresh" }
+    });
+    const body = await res.json().catch(() => null);
+    if (!res.ok) throw new Error((body && body.error) || `HTTP ${res.status}`);
+    forceModal.hidden = true;
+    document.body.classList.remove("modal-open");
+    await fetchUsage();
+  } catch (e) {
+    forceError.textContent = e.message || "OpenUsage refresh failed.";
+  } finally {
+    forceConfirm.disabled = false;
+    forceCancel.disabled = false;
+    forceConfirm.textContent = "Force refresh";
+    forceBtn.classList.remove("busy");
+  }
+});
+
+setInterval(tick, 15_000);
+setInterval(() => { if (!document.hidden && Date.now() - state.lastFetch >= REFRESH_MS) fetchUsage(); }, 15_000);
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden && Date.now() - state.lastFetch >= REFRESH_MS) fetchUsage();
+});
+
+/* pull to refresh */
+const ptr = document.getElementById("ptr");
+let pullStart = null;
+addEventListener("touchstart", e => { if (scrollY <= 0) pullStart = e.touches[0].clientY; }, { passive: true });
+addEventListener("touchmove", e => {
+  if (pullStart == null) return;
+  const dy = e.touches[0].clientY - pullStart;
+  if (dy > 0) {
+    ptr.style.height = Math.min(dy * 0.45, 60) + "px";
+    ptr.classList.toggle("ready", dy > 90);
+  }
+}, { passive: true });
+addEventListener("touchend", () => {
+  if (pullStart != null && ptr.classList.contains("ready")) fetchUsage();
+  ptr.style.height = "0";
+  ptr.classList.remove("ready");
+  pullStart = null;
+});
+
+fetchUsage();
+</script>
+</body>
+</html>
